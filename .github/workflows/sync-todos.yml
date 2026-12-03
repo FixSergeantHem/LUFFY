@@ -86,8 +86,9 @@ jobs:
               print("  old:", old_by_path.get(path, []))
               print("  new:", new_by_path.get(path, []))
           print(f"TODO entries: {len(entries)} -> {len(merged)}")
-          assert len(entries) == 251
-          assert len(merged) == 240
+          assert len(merged) == len(entries) - 11
+          assert len(new_by_path["luffy/deepscaler/utils.py"]) == 11
+          assert len(new_by_path["luffy/verl/verl/protocol.py"]) == 7
           PY
 
       - name: Commit README update and remove temporary files
