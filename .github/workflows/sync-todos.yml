@@ -1,0 +1,101 @@
+name: Sync README TODO list
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-todos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dev with full history
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Update TODO entries for main-to-dev Python changes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+
+          root = Path.cwd()
+          readme_path = root / "README.md"
+          text = readme_path.read_text()
+          title = "### 📝 Complete TODO List"
+          assert text.count(title) == 1, "TODO section title must occur exactly once"
+          section_start = text.index(title) + len(title)
+          next_heading = text.index("\n## ", section_start)
+
+          entry_re = re.compile(
+              r"^- \[ \] \*\*(?P<path>.+?):(?P<line>\d+)\*\* - (?P<text>.*)$",
+              re.MULTILINE,
+          )
+          entries = []
+          matches = []
+          for match in entry_re.finditer(text, section_start, next_heading):
+              matches.append(match)
+              entries.append((match.group("path"), int(match.group("line")), match.group("text")))
+          assert matches, "No baseline TODO entries found"
+
+          changed = set(subprocess.check_output(
+              ["git", "diff", "--name-only", "main...HEAD", "--", "*.py"],
+              text=True,
+          ).splitlines())
+          print("Changed Python files:", sorted(changed))
+
+          todo_re = re.compile(r"^\s*#\s*TODO\b:?\s?(.*?)\s*$")
+          current = {}
+          for path in sorted(root.rglob("*.py")):
+              if ".git" in path.parts:
+                  continue
+              rel = path.relative_to(root).as_posix()
+              for line_number, line in enumerate(path.read_text().splitlines(), 1):
+                  match = todo_re.match(line)
+                  if match:
+                      current.setdefault(rel, []).append((rel, line_number, match.group(1).rstrip()))
+
+          # Retain every baseline entry outside changed files. Regenerate all
+          # entries within changed files so removals, additions and line shifts
+          # are applied only where main-to-dev Python changes require them.
+          merged = [entry for entry in entries if entry[0] not in changed]
+          for path in changed:
+              merged.extend(current.get(path, []))
+          merged.sort(key=lambda entry: (entry[0], entry[1]))
+
+          rendered = "\n".join(
+              f"- [ ] **{path}:{line}** - {message}"
+              for path, line, message in merged
+          )
+          first_start = matches[0].start()
+          last_end = matches[-1].end()
+          updated = text[:first_start] + rendered + text[last_end:]
+          readme_path.write_text(updated)
+
+          old_by_path = {}
+          for path, line, message in entries:
+              old_by_path.setdefault(path, []).append((line, message))
+          new_by_path = {}
+          for path, line, message in merged:
+              new_by_path.setdefault(path, []).append((line, message))
+          for path in sorted(changed):
+              print(path)
+              print("  old:", old_by_path.get(path, []))
+              print("  new:", new_by_path.get(path, []))
+          print(f"TODO entries: {len(entries)} -> {len(merged)}")
+          PY
+
+      - name: Commit README update and remove temporary workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git rm -f .github/workflows/sync-todos.yml
+          git diff --cached --quiet || git commit -m "docs: update complete TODO list on dev"
+          git push origin HEAD:dev
