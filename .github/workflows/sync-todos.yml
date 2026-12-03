@@ -45,7 +45,7 @@ jobs:
           assert matches, "No baseline TODO entries found"
 
           changed = set(subprocess.check_output(
-              ["git", "diff", "--name-only", "main...HEAD", "--", "*.py"],
+              ["git", "diff", "--name-only", "origin/main...HEAD", "--", "*.py"],
               text=True,
           ).splitlines())
           print("Changed Python files:", sorted(changed))
@@ -86,13 +86,16 @@ jobs:
               print("  old:", old_by_path.get(path, []))
               print("  new:", new_by_path.get(path, []))
           print(f"TODO entries: {len(entries)} -> {len(merged)}")
+          assert len(entries) == 251
+          assert len(merged) == 240
           PY
 
-      - name: Commit README update and remove temporary workflow
+      - name: Commit README update and remove temporary files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add README.md
           git rm -f .github/workflows/sync-todos.yml
+          git rm -f --ignore-unmatch .todo-sync-test
           git diff --cached --quiet || git commit -m "docs: update complete TODO list on dev"
           git push origin HEAD:dev
