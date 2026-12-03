@@ -61,9 +61,6 @@ jobs:
                   if match:
                       current.setdefault(rel, []).append((rel, line_number, match.group(1).rstrip()))
 
-          # Retain every baseline entry outside changed files. Regenerate all
-          # entries within changed files so removals, additions and line shifts
-          # are applied only where main-to-dev Python changes require them.
           merged = [entry for entry in entries if entry[0] not in changed]
           for path in changed:
               merged.extend(current.get(path, []))
